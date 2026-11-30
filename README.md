@@ -17,7 +17,7 @@ action cannot be used by workflows of another organization.
 | `sha` | no | The deployed commit; default `github.sha`. Set it when the workflow runs on another commit than it deploys (`workflow_run`) |
 | `image` | no | The deployed image as `<name>@sha256:<digest>`; empty for an image-less deploy |
 | `image-source` | no | Where syft reads the image: `docker-archive:<path>`, `oci-archive:<path>`, `oci-dir:<path>`, `docker:<image>` (the local daemon) or `registry:<image>`; default `registry:<image>`. A `docker:` or `registry:` source must name `image` itself |
-| `source-dir` | no | What the source SBOM is made of, one path per line, default `.` (the checkout); empty skips it (a third-party image). In a monorepo, list the app's directory and what its build reads besides it: shared packages, the root lockfile and manifest. One directory is scanned in place; several paths, or a file, are copied with their relative paths into one directory first, so they must be relative and stay inside the working directory |
+| `source-dir` | no | What the source SBOM is made of, one path per line, default `.` (the checkout); empty skips it (a third-party image). In a monorepo, list the app's directory and what its build reads besides it: shared packages, the root lockfile and manifest. One directory is scanned in place; several paths, or a file, are copied with their relative paths into one directory first, so they must be relative and stay inside the working directory. `.github/fixtures` (inputs of the repository's own CI checks) is left out |
 | `runtime` | no | The runtime string of an image-less deploy (`compatibility_date`, `nodejs@20`) |
 
 A system that runs an image needs `image`; Hajnej refuses its record without the image SBOM.
@@ -115,7 +115,7 @@ syft reads it to tell runtime dependencies from development ones.
 ## What it runs
 
 - syft 1.57.2 from its GitHub release, checked against its SHA-256 (linux amd64 and arm64; Linux runners only).
-- `record.sh`: syft for the image and the checkout (CycloneDX JSON), a JSON body
+- `record.sh`: syft for the image and the checkout (CycloneDX JSON; the checkout without `.github/fixtures`), a JSON body
   `{ system, sha, imageDigest?, imageSbom?, sourceSbom?, runtime?, runUrl? }`, and a POST with
   `X-Hajnej-Timestamp: <unix seconds>` and `X-Hajnej-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`.
   A 503 (Hajnej answers it with `Retry-After` for a few minutes while it deploys; waited 1-60 s) and a refused,

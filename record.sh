@@ -9,7 +9,7 @@
 #                      default registry:$IMAGE
 #   SOURCE_DIR         optional: what the source SBOM is made of (default .), one path per line; empty skips it. One
 #                      directory is scanned in place; several paths, or a file, are copied with their relative paths
-#                      into one directory first
+#                      into one directory first. Its .github/fixtures is left out
 #   RUNTIME            optional: the runtime string of an image-less deploy (compatibility_date, nodejs@20)
 #   RUN_URL            optional: the pipeline run
 #   SYFT               the syft binary
@@ -68,7 +68,8 @@ if (( ${#source_paths[@]} > 0 )); then
 		mkdir "$scanned"
 		cp -R --parents -- "${source_paths[@]}" "$scanned/"
 	fi
-	"$SYFT" scan "dir:$scanned" -o "cyclonedx-json=$work/source.cdx.json" -q
+	# .github/fixtures holds inputs of the repository's own CI checks, deliberately vulnerable ones too; they never ship.
+	"$SYFT" scan "dir:$scanned" -o "cyclonedx-json=$work/source.cdx.json" -q --exclude './.github/fixtures/**'
 	args+=(--rawfile source "$work/source.cdx.json")
 	filter="$filter + {sourceSbom: \$source}"
 fi
