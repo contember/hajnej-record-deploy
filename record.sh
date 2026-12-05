@@ -57,7 +57,9 @@ if [[ -n "${IMAGE:-}" ]]; then
 		"docker:$IMAGE" | "registry:$IMAGE") ;;
 		*) echo "IMAGE_SOURCE must be docker-archive:, oci-archive: or oci-dir:<path>, or docker: or registry:\$IMAGE" >&2; exit 1 ;;
 	esac
-	"$SYFT" scan "$source" -o "cyclonedx-json=$work/image.cdx.json" -q
+	# The SBOM cataloger also reads an SBOM file the image carries, e.g. one a bundler's build wrote of the npm packages it
+	# bundled, which syft cannot see otherwise; syft leaves it out of an image scan by default.
+	"$SYFT" scan "$source" -o "cyclonedx-json=$work/image.cdx.json" -q --select-catalogers +sbom-cataloger
 	args+=(--arg digest "$digest" --rawfile image "$work/image.cdx.json")
 	filter="$filter + {imageDigest: \$digest, imageSbom: \$image}"
 fi

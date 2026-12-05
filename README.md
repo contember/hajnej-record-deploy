@@ -89,6 +89,14 @@ packages of all the others. List what the app's build reads instead:
 A workspace lockfile at the root still lists the packages of every workspace. Keep the root `package.json` beside it:
 syft reads it to tell runtime dependencies from development ones.
 
+### A bundled app
+
+An image that runs a bundle (`bun build`, esbuild) holds no `node_modules`, so syft finds none of its npm packages in
+the image and Hajnej reads them only from the source SBOM, as not shipped. Have the build write a CycloneDX file of the
+packages it bundled into the image, e.g. `/app/bundle.cdx.json` from the bundler's metafile: the image scan reads any
+SBOM file the image carries (syft's `sbom-cataloger`), so those packages count as shipped, under the image's digest.
+Nothing changes in the workflow.
+
 ### An image-less deploy (Workers, Zerops, Vercel, Pages)
 
 ```yaml
@@ -115,7 +123,8 @@ syft reads it to tell runtime dependencies from development ones.
 ## What it runs
 
 - syft 1.57.2 from its GitHub release, checked against its SHA-256 (linux amd64 and arm64; Linux runners only).
-- `record.sh`: syft for the image and the checkout (CycloneDX JSON; the checkout without `.github/fixtures`), a JSON body
+- `record.sh`: syft for the image (with SBOM files it carries) and the checkout (CycloneDX JSON; the checkout without
+  `.github/fixtures`), a JSON body
   `{ system, sha, imageDigest?, imageSbom?, sourceSbom?, runtime?, runUrl? }`, and a POST with
   `X-Hajnej-Timestamp: <unix seconds>` and `X-Hajnej-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`.
   A 503 (Hajnej answers it with `Retry-After` for a few minutes while it deploys; waited 1-60 s) and a refused,
