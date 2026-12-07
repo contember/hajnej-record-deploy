@@ -17,8 +17,8 @@
 set -euo pipefail
 
 : "${HAJNEJ_DEPLOY_URL:?}" "${SYSTEM:?}" "${SHA:?}" "${SYFT:?}"
-# Checked by its length: xtrace would print the key itself.
-if (( ${#HAJNEJ_DEPLOY_KEY} == 0 )); then
+# Checked without expanding it: xtrace would print the key itself.
+if [[ -z "${HAJNEJ_DEPLOY_KEY:+set}" ]]; then
 	echo 'HAJNEJ_DEPLOY_KEY: parameter null or not set' >&2
 	exit 1
 fi
