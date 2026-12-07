@@ -16,7 +16,12 @@
 #   RETRY_SECONDS      optional: how long a 503 or a connection error is retried (default 300)
 set -euo pipefail
 
-: "${HAJNEJ_DEPLOY_URL:?}" "${HAJNEJ_DEPLOY_KEY:?}" "${SYSTEM:?}" "${SHA:?}" "${SYFT:?}"
+: "${HAJNEJ_DEPLOY_URL:?}" "${SYSTEM:?}" "${SHA:?}" "${SYFT:?}"
+# Checked by its length: xtrace would print the key itself.
+if (( ${#HAJNEJ_DEPLOY_KEY} == 0 )); then
+	echo 'HAJNEJ_DEPLOY_KEY: parameter null or not set' >&2
+	exit 1
+fi
 SOURCE_DIR="${SOURCE_DIR-.}"
 source_paths=()
 while IFS= read -r line; do
@@ -48,6 +53,9 @@ trap 'rm -r -- "$work"' EXIT
 # HMAC-SHA256 (RFC 2104) of stdin keyed by HAJNEJ_DEPLOY_KEY, in hex. The key reaches only builtins and pipes, never the
 # command line of a process the runner's other users could read; openssl dgst -hmac would take it there.
 hmac_sha256() {
+	# xtrace would log the key's hex and pads, which the runner's log masking does not recognise.
+	local -
+	set +x
 	local key i ipad='' opad='' inner
 	key="$(printf '%s' "$HAJNEJ_DEPLOY_KEY" | od -An -v -tx1 | tr -d ' \n')"
 	if (( ${#key} > 128 )); then
