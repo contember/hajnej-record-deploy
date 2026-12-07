@@ -16,7 +16,12 @@
 #   RETRY_SECONDS      optional: how long a 503 or a connection error is retried (default 300)
 set -euo pipefail
 
-: "${HAJNEJ_DEPLOY_URL:?}" "${HAJNEJ_DEPLOY_KEY:?}" "${SYSTEM:?}" "${SHA:?}" "${SYFT:?}"
+: "${HAJNEJ_DEPLOY_URL:?}" "${SYSTEM:?}" "${SHA:?}" "${SYFT:?}"
+# Checked without expanding it: xtrace would print the key itself.
+if [[ -z "${HAJNEJ_DEPLOY_KEY:+set}" ]]; then
+	echo 'HAJNEJ_DEPLOY_KEY: parameter null or not set' >&2
+	exit 1
+fi
 SOURCE_DIR="${SOURCE_DIR-.}"
 source_paths=()
 while IFS= read -r line; do
@@ -44,6 +49,33 @@ if [[ -z "${IMAGE:-}" && -n "${IMAGE_SOURCE:-}" ]]; then
 fi
 work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT
+
+# HMAC-SHA256 (RFC 2104) of stdin keyed by HAJNEJ_DEPLOY_KEY, in hex. The key reaches only builtins and pipes, never the
+# command line of a process the runner's other users could read; openssl dgst -hmac would take it there.
+hmac_sha256() {
+	# xtrace would log the key's hex and pads, which the runner's log masking does not recognise.
+	local -
+	set +x
+	local key i ipad='' opad='' inner
+	key="$(printf '%s' "$HAJNEJ_DEPLOY_KEY" | od -An -v -tx1 | tr -d ' \n')"
+	if (( ${#key} > 128 )); then
+		key="$(printf '%s' "$HAJNEJ_DEPLOY_KEY" | sha256sum | cut -c1-64)"
+	fi
+	while (( ${#key} < 128 )); do
+		key+='0'
+	done
+	for (( i = 0; i < 128; i += 2 )); do
+		printf -v ipad '%s\\x%02x' "$ipad" $(( 0x${key:i:2} ^ 0x36 ))
+		printf -v opad '%s\\x%02x' "$opad" $(( 0x${key:i:2} ^ 0x5c ))
+	done
+	inner="$( { printf '%b' "$ipad"; cat; } | sha256sum | cut -c1-64)"
+	{
+		printf '%b' "$opad"
+		for (( i = 0; i < 64; i += 2 )); do
+			printf '%b' "\\x${inner:i:2}"
+		done
+	} | sha256sum | cut -c1-64
+}
 
 args=(--arg system "$SYSTEM" --arg sha "$SHA")
 filter='{system: $system, sha: $sha}'
@@ -91,8 +123,7 @@ deadline=$(( $(date +%s) + ${RETRY_SECONDS:-300} ))
 attempt=1
 while :; do
 	timestamp="$(date +%s)"
-	# openssl takes the key on its command line, visible to this runner's own processes for the moment it runs.
-	signature="$( { printf '%s.' "$timestamp"; cat "$work/body.json"; } | openssl dgst -sha256 -hmac "$HAJNEJ_DEPLOY_KEY" | sed 's/^.*= //')"
+	signature="$( { printf '%s.' "$timestamp"; cat "$work/body.json"; } | hmac_sha256)"
 	code=0
 	status="$(curl -sS -o "$work/answer" -D "$work/headers" -w '%{http_code}' --max-time 60 \
 		-H 'Content-Type: application/json' \

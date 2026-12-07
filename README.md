@@ -141,5 +141,5 @@ In the workflow, only the action's pin changes.
   takes a system's newest record as what runs, so two deploys of one system that both wait out the 503 window may land
   in the wrong order; a workflow that deploys a system one run at a time (`concurrency`) is safe. Give the job at least
   8 minutes: the SBOMs, the retries and the last attempt's 60-second limit.
-- It needs `bash`, `curl`, `jq`, `openssl`, `sha256sum` and `tar` (all on GitHub's Ubuntu runners). openssl takes the
-  key on its command line, visible to the runner's own processes for the moment it runs.
+- It needs `bash`, `curl`, `jq`, `tar` and coreutils (`sha256sum`, `od`; all on GitHub's Ubuntu runners). The HMAC is
+  computed in bash with `sha256sum`, so the key is on no process's command line.
