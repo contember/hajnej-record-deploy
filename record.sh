@@ -45,6 +45,30 @@ fi
 work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT
 
+# HMAC-SHA256 (RFC 2104) of stdin keyed by HAJNEJ_DEPLOY_KEY, in hex. The key reaches only builtins and pipes, never the
+# command line of a process the runner's other users could read; openssl dgst -hmac would take it there.
+hmac_sha256() {
+	local key i ipad='' opad='' inner
+	key="$(printf '%s' "$HAJNEJ_DEPLOY_KEY" | od -An -v -tx1 | tr -d ' \n')"
+	if (( ${#key} > 128 )); then
+		key="$(printf '%s' "$HAJNEJ_DEPLOY_KEY" | sha256sum | cut -c1-64)"
+	fi
+	while (( ${#key} < 128 )); do
+		key+='0'
+	done
+	for (( i = 0; i < 128; i += 2 )); do
+		printf -v ipad '%s\\x%02x' "$ipad" $(( 0x${key:i:2} ^ 0x36 ))
+		printf -v opad '%s\\x%02x' "$opad" $(( 0x${key:i:2} ^ 0x5c ))
+	done
+	inner="$( { printf '%b' "$ipad"; cat; } | sha256sum | cut -c1-64)"
+	{
+		printf '%b' "$opad"
+		for (( i = 0; i < 64; i += 2 )); do
+			printf '%b' "\\x${inner:i:2}"
+		done
+	} | sha256sum | cut -c1-64
+}
+
 args=(--arg system "$SYSTEM" --arg sha "$SHA")
 filter='{system: $system, sha: $sha}'
 if [[ -n "${IMAGE:-}" ]]; then
@@ -91,8 +115,7 @@ deadline=$(( $(date +%s) + ${RETRY_SECONDS:-300} ))
 attempt=1
 while :; do
 	timestamp="$(date +%s)"
-	# openssl takes the key on its command line, visible to this runner's own processes for the moment it runs.
-	signature="$( { printf '%s.' "$timestamp"; cat "$work/body.json"; } | openssl dgst -sha256 -hmac "$HAJNEJ_DEPLOY_KEY" | sed 's/^.*= //')"
+	signature="$( { printf '%s.' "$timestamp"; cat "$work/body.json"; } | hmac_sha256)"
 	code=0
 	status="$(curl -sS -o "$work/answer" -D "$work/headers" -w '%{http_code}' --max-time 60 \
 		-H 'Content-Type: application/json' \
