@@ -117,11 +117,12 @@ if [[ -n "${RUN_URL:-}" ]]; then
 fi
 jq -cn "${args[@]}" "$filter" > "$work/body.json"
 
-# Hajnej answers 503 with Retry-After for a few minutes while it deploys, and a deploy may drop connections: both are
-# retried until RETRY_SECONDS have passed. Each attempt signs anew, as Hajnej accepts a timestamp only within 5 minutes.
-deadline=$(( $(date +%s) + ${RETRY_SECONDS:-300} ))
-attempt=1
-while :; do
+# Signs the body with a new timestamp and posts it: sets status to Hajnej's HTTP status and code to curl's exit code.
+post() {
+	# xtrace would log the signature, valid with this body for 5 minutes; the runner's log masking does not know it.
+	local -
+	set +x
+	local timestamp signature
 	timestamp="$(date +%s)"
 	signature="$( { printf '%s.' "$timestamp"; cat "$work/body.json"; } | hmac_sha256)"
 	code=0
@@ -131,6 +132,14 @@ while :; do
 		-H "X-Hajnej-Signature: sha256=$signature" \
 		--data-binary "@$work/body.json" \
 		"$HAJNEJ_DEPLOY_URL")" || code=$?
+}
+
+# Hajnej answers 503 with Retry-After for a few minutes while it deploys, and a deploy may drop connections: both are
+# retried until RETRY_SECONDS have passed. Each attempt signs anew, as Hajnej accepts a timestamp only within 5 minutes.
+deadline=$(( $(date +%s) + ${RETRY_SECONDS:-300} ))
+attempt=1
+while :; do
+	post
 	if (( code == 0 )) && [[ "$status" == 200 ]]; then
 		break
 	fi
