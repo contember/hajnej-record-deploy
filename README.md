@@ -4,8 +4,9 @@ A composite action for a deploy pipeline: after the build (and the push, for an 
 deployed with [syft](https://github.com/anchore/syft) and posts them to Hajnej's deploy-record webhook, signed with the
 project's key. Hajnej keeps matching the stored SBOMs against OSV and CISA KEV, so nobody pulls the image again.
 
-This directory is copied as is into the public repository `contember/hajnej-record-deploy`: a private repository's
-action cannot be used by workflows of another organization.
+The action is published in the public repository `contember/hajnej-record-deploy`: a private repository's action
+cannot be used by workflows of another organization. Its source is kept privately and only the changes pipelines need
+are published, so the published copy can lag behind the source.
 
 ## Inputs
 
@@ -24,7 +25,10 @@ A system that runs an image needs `image`; Hajnej refuses its record without the
 
 ## Use
 
-Pin the action by commit SHA and run it in a job of its own, without deploy credentials and without
+Use the action at `@v1`, a tag only the public repository's admins may create, move or delete (a ruleset on `v*`
+tags; a branch named `v1` is blocked). A repository that must pin a commit pins the SHA `v1` points at. A repository
+whose semgrep blocks mutable tags adds `# nosemgrep: github-actions-mutable-action-tag` on that `uses:` line, with a
+one-line reason above it. Run it in a job of its own, without deploy credentials and without
 `id-token: write`. The job needs only the two secrets and, for an image, the image itself, handed over as an artifact,
 so it needs no registry credentials either.
 
@@ -57,7 +61,7 @@ jobs:
         with:
           name: image
           path: ${{ runner.temp }}
-      - uses: contember/hajnej-record-deploy@<sha>
+      - uses: contember/hajnej-record-deploy@v1
         with:
           url: ${{ secrets.HAJNEJ_DEPLOY_URL }}
           key: ${{ secrets.HAJNEJ_DEPLOY_KEY }}
@@ -76,7 +80,7 @@ Without `source-dir`, the source SBOM lists every lockfile of the checkout, so e
 packages of all the others. List what the app's build reads instead:
 
 ```yaml
-      - uses: contember/hajnej-record-deploy@<sha>
+      - uses: contember/hajnej-record-deploy@v1
         with:
           # … url, key, system, image, image-source as above
           source-dir: |
@@ -108,7 +112,7 @@ In the workflow, only the action's pin changes.
 ### An image-less deploy (Workers, Zerops, Vercel, Pages)
 
 ```yaml
-      - uses: contember/hajnej-record-deploy@<sha>
+      - uses: contember/hajnej-record-deploy@v1
         with:
           url: ${{ secrets.HAJNEJ_DEPLOY_URL }}
           key: ${{ secrets.HAJNEJ_DEPLOY_KEY }}
@@ -119,7 +123,7 @@ In the workflow, only the action's pin changes.
 ### A third-party image whose pin changed
 
 ```yaml
-      - uses: contember/hajnej-record-deploy@<sha>
+      - uses: contember/hajnej-record-deploy@v1
         with:
           url: ${{ secrets.HAJNEJ_DEPLOY_URL }}
           key: ${{ secrets.HAJNEJ_DEPLOY_KEY }}
