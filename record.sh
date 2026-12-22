@@ -91,7 +91,7 @@ if [[ -n "${IMAGE:-}" ]]; then
 	esac
 	# The SBOM cataloger also reads an SBOM file the image carries, e.g. one a bundler's build wrote of the npm packages it
 	# bundled, which syft cannot see otherwise; syft leaves it out of an image scan by default.
-	"$SYFT" scan "$source" -o "cyclonedx-json=$work/image.cdx.json" -q --select-catalogers +sbom-cataloger
+	"$SYFT" scan "$source" -o "cyclonedx-json=$work/image.cdx.json" --select-catalogers +sbom-cataloger
 	args+=(--arg digest "$digest" --rawfile image "$work/image.cdx.json")
 	filter="$filter + {imageDigest: \$digest, imageSbom: \$image}"
 fi
@@ -103,7 +103,7 @@ if (( ${#source_paths[@]} > 0 )); then
 		cp -R --parents -- "${source_paths[@]}" "$scanned/"
 	fi
 	# .github/fixtures holds inputs of the repository's own CI checks, deliberately vulnerable ones too; they never ship.
-	"$SYFT" scan "dir:$scanned" -o "cyclonedx-json=$work/source.cdx.json" -q --exclude './.github/fixtures/**'
+	"$SYFT" scan "dir:$scanned" -o "cyclonedx-json=$work/source.cdx.json" --exclude './.github/fixtures/**'
 	args+=(--rawfile source "$work/source.cdx.json")
 	filter="$filter + {sourceSbom: \$source}"
 fi
