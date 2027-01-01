@@ -103,7 +103,14 @@ if (( ${#source_paths[@]} > 0 )); then
 		cp -R --parents -- "${source_paths[@]}" "$scanned/"
 	fi
 	# .github/fixtures holds inputs of the repository's own CI checks, deliberately vulnerable ones too; they never ship.
-	"$SYFT" scan "dir:$scanned" -o "cyclonedx-json=$work/source.cdx.json" --exclude './.github/fixtures/**'
+	# syft's own JSON also says what it could not read, which the scan does not fail on; by default syft leaves that out for
+	# a file it found at least one package in.
+	SYFT_UNKNOWNS_REMOVE_WHEN_PACKAGES_DEFINED=false "$SYFT" scan "dir:$scanned" -o "cyclonedx-json=$work/source.cdx.json" \
+		-o "syft-json=$work/source.syft.json" --exclude './.github/fixtures/**'
+	# It may not keep the deploy from being recorded, whatever it meets, and needs no key.
+	env -u HAJNEJ_DEPLOY_KEY timeout 60 bash "$(dirname -- "${BASH_SOURCE[0]}")/check-source.sh" \
+		"$scanned" "$work/source.cdx.json" "$work/source.syft.json" ||
+		echo 'The package list was not checked against the lockfiles.'
 	args+=(--rawfile source "$work/source.cdx.json")
 	filter="$filter + {sourceSbom: \$source}"
 fi

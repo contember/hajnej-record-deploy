@@ -90,8 +90,30 @@ packages of all the others. List what the app's build reads instead:
             yarn.lock
 ```
 
-A workspace lockfile at the root still lists the packages of every workspace. Keep the root `package.json` beside it:
-syft reads it to tell runtime dependencies from development ones.
+A workspace lockfile at the root still lists the packages of every workspace. With yarn, mind the root `package.json`
+beside it: syft takes development packages from there alone ([below](#development-packages)).
+
+### Development packages
+
+What syft lists of a lockfile's development packages depends on its kind:
+
+| Lockfile | Development packages |
+|---|---|
+| `package-lock.json`, `bun.lock`, `pnpm-lock.yaml` before version 9 | left out |
+| `yarn.lock` with the root `package.json` beside it | left out: whatever its `devDependencies` pull in and its `dependencies` do not, by name alone. The manifests of the workspaces are not read, so a package only a workspace has in `dependencies` is left out too when the root's development packages need any version of it |
+| `yarn.lock` without it | listed, like all the others |
+| `pnpm-lock.yaml` version 9 | listed, like all the others |
+
+A library the build bundles ships wherever `package.json` lists it: keep it in `dependencies`, or it may be missing from the
+record. `SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES: 'true'` in the job's `env` lists every development package; the record
+then does not tell them from the packages that ship.
+
+### An incomplete package list
+
+syft succeeds even when it cannot read a lockfile, or a part of one. The action then adds a warning to the run that names
+the lockfile, when syft reports such an error, when the SBOM holds less than half of the packages it must list of it, or
+when it is of a kind syft does not read (`bun.lockb`, `npm-shrinkwrap.json`). Development packages syft leaves out are not
+counted. The deploy is recorded as it is, and the log shows nothing of the lockfile but its path and the two counts.
 
 ### A bundled app
 
@@ -135,6 +157,7 @@ In the workflow, only the action's pin changes.
 ## What it runs
 
 - syft 1.57.2 from its GitHub release, checked against its SHA-256 (linux amd64 and arm64; Linux runners only).
+- `check-source.sh` on the source SBOM: the warning above. It gets a minute at most and never fails the step.
 - `record.sh`: syft for the image (with the SBOM files it carries) and the checkout (CycloneDX JSON; the checkout
   without `.github/fixtures`), a JSON body `{ system, sha, imageDigest?, imageSbom?, sourceSbom?, runtime?, runUrl? }`,
   and a POST with
@@ -144,6 +167,6 @@ In the workflow, only the action's pin changes.
   the step at once. A connection lost after Hajnej stored the record makes a second record of the same deploy. Hajnej
   takes a system's newest record as what runs, so two deploys of one system that both wait out the 503 window may land
   in the wrong order; a workflow that deploys a system one run at a time (`concurrency`) is safe. Give the job at least
-  8 minutes: the SBOMs, the retries and the last attempt's 60-second limit.
-- It needs `bash`, `curl`, `jq`, `tar` and coreutils (`sha256sum`, `od`; all on GitHub's Ubuntu runners). The HMAC is
+  9 minutes: the SBOMs, the check, the retries and the last attempt's 60-second limit.
+- It needs `bash`, `curl`, `jq`, `tar` and coreutils (`sha256sum`, `od`, `timeout`; all on GitHub's Ubuntu runners). The HMAC is
   computed in bash with `sha256sum`, so the key is on no process's command line.
